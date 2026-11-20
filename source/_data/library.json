@@ -1,0 +1,92 @@
+{
+  "categories": [
+    {
+      "id": "books",
+      "label": "书籍",
+      "title": "Books",
+      "form": "book",
+      "intro": "小说与非虚构的阅读记录。"
+    },
+    {
+      "id": "games",
+      "label": "游戏",
+      "title": "Games",
+      "form": "disc",
+      "intro": "游戏收藏与游玩记录。"
+    },
+    {
+      "id": "manga",
+      "label": "漫画",
+      "title": "Manga",
+      "form": "book",
+      "intro": "漫画收藏与阅读记录。"
+    },
+    {
+      "id": "film-tv",
+      "label": "影视",
+      "title": "Film & TV",
+      "form": "disc",
+      "intro": "电影、剧集和动画的观看记录。"
+    },
+    {
+      "id": "music",
+      "label": "音乐",
+      "title": "Music",
+      "intro": "按公开歌单浏览曲风分布和精选曲目。"
+    }
+  ],
+  "works": [
+    {
+      "id": "elephant-head",
+      "category": "books",
+      "title": "象之首",
+      "creator": "白井智之",
+      "tags": [
+        "推理",
+        "悬疑"
+      ],
+      "rating": null,
+      "cover": "images/library/elephant-head.webp",
+      "updated": "2026-11-20"
+    },
+    {
+      "id": "white-album-2",
+      "category": "games",
+      "title": "白色相簿2",
+      "creator": "Leaf / AQUAPLUS",
+      "tags": [
+        "视觉小说",
+        "恋爱"
+      ],
+      "rating": null,
+      "cover": "images/library/white-album-2.webp",
+      "updated": "2026-11-20"
+    },
+    {
+      "id": "exorcist",
+      "category": "manga",
+      "title": "让驱魔师免于堕落",
+      "creator": "有馬あるま / フカヤマますく",
+      "tags": [
+        "奇幻",
+        "驱魔"
+      ],
+      "rating": null,
+      "cover": "images/library/exorcist.webp",
+      "updated": "2026-11-20"
+    },
+    {
+      "id": "cosmic-princess-kaguya",
+      "category": "film-tv",
+      "title": "超时空辉夜姬",
+      "creator": "山下清悟（导演）",
+      "tags": [
+        "动画电影",
+        "音乐"
+      ],
+      "rating": null,
+      "cover": "images/library/cosmic-princess-kaguya.webp",
+      "updated": "2026-11-20"
+    }
+  ]
+}
