@@ -1,6 +1,10 @@
 import { bookFoldFrames } from './book-fold.js';
 import { libraryPageSize, paginateLibraryReview } from './pagination.js';
 
+function pageNumber(number) {
+  return String(number).padStart(2, '0');
+}
+
 export function setUpReader(library) {
   const reader = library.querySelector('.library-reader');
   const readerBody = reader.querySelector('.library-reader-body');
@@ -12,27 +16,37 @@ export function setUpReader(library) {
 
   function putPage(slot, index) {
     const source = review.pages[index];
-    if (source) slot.replaceChildren(source.cloneNode(true));
-    else slot.replaceChildren();
+    if (source) {
+      slot.dataset.folio = pageNumber(index + 1);
+      slot.replaceChildren(source.cloneNode(true));
+    } else {
+      delete slot.dataset.folio;
+      slot.replaceChildren();
+    }
   }
 
   function paintSpread(offset) {
+    if (review.sheet) review.sheet.dataset.number = pageNumber(offset / review.slots.length + 1);
     for (const [side, slot] of review.slots.entries()) putPage(slot, offset + side);
   }
 
   function renderSpread(offset) {
     paintSpread(offset);
     review.offset = offset;
-    const end = offset + 2;
-    review.nav.querySelector('output').textContent = `${offset + 1}–${end} / ${review.total}`;
+    const step = review.slots.length;
+    const position = offset / step + 1;
+    const count = review.total / step;
+    const unit = review.sheet ? '张' : '组双页';
+    const output = review.nav.querySelector('output');
+    output.textContent = `${pageNumber(position)} / ${pageNumber(count)}`;
+    output.setAttribute('aria-label', `第 ${position} ${unit}，共 ${count} ${unit}`);
     const previous = review.nav.querySelector('[data-page-step="-1"]');
     const next = review.nav.querySelector('[data-page-step="1"]');
     const focused = document.activeElement;
     previous.disabled = offset === 0;
-    next.disabled = end === review.total;
+    next.disabled = position === count;
     if (focused === previous && previous.disabled) next.focus({ preventScroll: true });
     if (focused === next && next.disabled) previous.focus({ preventScroll: true });
-    review.nav.hidden = review.total === 2;
   }
 
   function finishTurn() {
@@ -53,7 +67,7 @@ export function setUpReader(library) {
     const layer = document.createElement('div');
     layer.className = 'library-turn-leaf';
     Object.assign(layer.style, {
-      left: sheet.offsetLeft + 'px', top: sheet.offsetTop + 'px', width: width + 'px', height: height + 'px'
+      left: side * width + 'px', top: 0, width: width + 'px', height: height + 'px'
     });
 
     const front = sheet.cloneNode(true);
@@ -82,22 +96,38 @@ export function setUpReader(library) {
   }
 
   function manualTurn(offset, direction) {
-    const layer = review.binding.querySelector('.library-reader-spread').cloneNode(true);
+    const sheet = review.sheet;
+    const layer = sheet.cloneNode(true);
     layer.classList.add('library-turn-manual');
     layer.querySelectorAll('[data-page-slot]').forEach(slot => slot.removeAttribute('data-page-slot'));
     paintSpread(offset);
     review.binding.append(layer);
-    return { layer, parts: [[layer, [
-      { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
-      { transform: `translate(${direction * 47}px, -18px) rotate(${direction * 3}deg)`, opacity: 1, offset: 0.46 },
-      { transform: 'translate(7px, 7px) rotate(0deg) scale(.99)', opacity: .68, offset: 0.81 },
-      { transform: 'translate(4px, 5px) rotate(0deg) scale(.988)', opacity: 0 }
-    ]]] };
+
+    // Exchange two flat sheets when their inner corners are clear of each other.
+    const parked = 'translate(3px, 3px) rotate(.2deg)';
+    const apart = side => `translate(${side * 44}%, ${side * 4}%) rotate(${side * 4}deg) scale(.81)`;
+    const easing = 'ease-in-out';
+    const parts = [
+      [layer, [
+        { transform: 'none', zIndex: 3, easing },
+        { transform: apart(-direction), zIndex: 3, offset: .49 },
+        { transform: apart(-direction), zIndex: 0, offset: .51, easing },
+        { transform: parked, zIndex: 0 }
+      ]],
+      [sheet, [
+        { transform: parked, easing },
+        { transform: apart(direction), easing },
+        { transform: 'none' }
+      ]]
+    ];
+    return { layer, parts };
   }
 
   function turnSpread(direction) {
     if (!review || review.closing || turn) return;
-    const target = review.offset + direction * 2;
+    if (review.binding.getAnimations({ subtree: true }).some(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'transform')) return;
+    const target = review.offset + direction * review.slots.length;
     if (target < 0 || target >= review.total) return;
     if (reducedMotion.matches) {
       renderSpread(target);
@@ -111,7 +141,7 @@ export function setUpReader(library) {
     for (const element of motion.layer.querySelectorAll('[id]')) element.removeAttribute('id');
     const duration = parseFloat(getComputedStyle(review.model).getPropertyValue('--reader-motion'));
     const animations = motion.parts.map(([element, frames]) => element.animate(frames, {
-      duration, easing: 'cubic-bezier(.32,.08,.26,1)', fill: 'forwards'
+      duration, easing: review.sheet ? 'linear' : 'cubic-bezier(.32,.08,.26,1)', fill: 'forwards'
     }));
     const pending = { layer: motion.layer, animations, offset: target };
     turn = pending;
@@ -127,8 +157,10 @@ export function setUpReader(library) {
     finishTurn();
     current.size = size;
     current.pages = paginateLibraryReview(current.model, current.templates, size, current.imageSizes);
-    current.total = current.pages.length + current.pages.length % 2;
-    renderSpread(Math.max(0, Math.min(current.offset, current.total - 2)));
+    if (current.art) current.pages.unshift(current.art);
+    const step = current.slots.length;
+    current.total = Math.ceil(current.pages.length / step) * step;
+    renderSpread(Math.min(current.offset, current.total - step));
   }
 
   function scheduleReviewLayout(current) {
@@ -166,9 +198,11 @@ export function setUpReader(library) {
     const model = readerBody.firstElementChild;
     const templates = [...model.querySelectorAll('[data-review-page]')];
     review = {
-      model, templates, pages: templates.map(page => page.content), offset: 0,
-      total: templates.length + templates.length % 2, imageSizes: new Map(),
-      slots: [...model.querySelectorAll('[data-page-slot]')],
+      model, templates, offset: 0, imageSizes: new Map(),
+      sheet: model.querySelector('.library-manual-sheet'),
+      art: model.querySelector('[data-manual-art]')?.content,
+      slots: [...model.querySelectorAll('[data-page-slot]')]
+        .sort((a, b) => a.dataset.pageSlot - b.dataset.pageSlot),
       binding: model.querySelector('.library-binding'),
       nav: model.querySelector('.library-reader-nav'), trigger: button, closing: false
     };
@@ -176,12 +210,9 @@ export function setUpReader(library) {
     reader.setAttribute('aria-label', button.title);
     reader.showModal();
     layOutReview(review);
-    const lid = model.querySelector('[data-lid-back]');
-    if (lid) putPage(lid, 0);
     model.getBoundingClientRect();
     model.classList.add('is-open');
     model.classList.remove('is-entering');
-    reader.focus({ preventScroll: true });
     trackReviewLayout(review);
   }
 
@@ -192,17 +223,12 @@ export function setUpReader(library) {
     current.resize?.disconnect();
     cancelAnimationFrame(current.layoutPending);
     finishTurn();
-    const lid = current.model.querySelector('[data-lid-back]');
-    if (lid) {
-      putPage(lid, current.offset);
-      for (const element of lid.querySelectorAll('[id]')) element.removeAttribute('id');
-    }
-    reader.focus({ preventScroll: true });
     current.model.classList.add('is-closing');
     current.model.classList.remove('is-open');
     current.model.getBoundingClientRect();
     if (!reducedMotion.matches) {
-      const animations = current.model.getAnimations({ subtree: true });
+      const animations = current.model.getAnimations({ subtree: true })
+        .filter(animation => animation instanceof CSSTransition);
       await Promise.allSettled(animations.map(animation => animation.finished));
     }
     if (!reader.open) return;
@@ -214,13 +240,15 @@ export function setUpReader(library) {
     if (work) openReview(work);
   });
 
+  const inside = '.library-binding, .library-close, .library-reader-nav';
+  reader.querySelector('.library-close').addEventListener('click', closeReview);
   reader.addEventListener('pointerdown', event => {
-    pressOutside = !event.target.closest('.library-binding, .library-case, .library-reader-nav');
+    pressOutside = !event.target.closest(inside);
   });
   reader.addEventListener('click', event => {
     const step = event.target.closest('[data-page-step]');
     if (step) turnSpread(Number(step.dataset.pageStep));
-    if (pressOutside && !event.target.closest('.library-binding, .library-case, .library-reader-nav')) closeReview();
+    if (pressOutside && !event.target.closest(inside)) closeReview();
     pressOutside = false;
   });
   reader.addEventListener('cancel', event => {
@@ -236,6 +264,7 @@ export function setUpReader(library) {
   reader.addEventListener('close', () => {
     const trigger = review?.trigger;
     readerBody.replaceChildren();
+    pressOutside = false;
     review = null;
     if (trigger?.offsetParent) trigger.focus({ preventScroll: true });
   });

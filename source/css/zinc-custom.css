@@ -7,11 +7,21 @@
 }
 
 :root {
+  --canvas: #1d1f21;
+  --panel: #252c30;
+  --raised: #2e373c;
+  --edge: #485b63;
+  --highlight: #66838b;
+  --ink: #e1e8eb;
+  --muted: #acbabe;
   --accent: #7acbdc;
+  --pixel: "Ark Pixel", "Microsoft YaHei", monospace;
+  --pixel-shadow: 4px 4px 0 rgba(0, 0, 0, .45);
   --selection: #137a7f;
 }
 
 body {
+  background: var(--canvas);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
   font-size: 16px;
@@ -53,7 +63,39 @@ article .content h2 {
   line-height: 1.35;
 }
 
+#archive .post-year h2 {
+  font: 400 24px/1.25 var(--pixel);
+  color: var(--accent);
+}
+
+.post-list time, .postdate time, .tag-explorer-panel time {
+  font-variant-numeric: tabular-nums;
+}
+
+#header #nav a[aria-current], #header-post #nav a[aria-current],
+#footer-post #nav-footer a[aria-current] {
+  background: none;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 5px;
+}
+
+#header #nav ul a:not([aria-current]):hover,
+#header-post #nav ul a:not([aria-current]):hover {
+  color: #d4f3fa;
+  background: none;
+}
+
+article .content > h3::before {
+  content: ">";
+  display: inline-block;
+  margin-right: 10px;
+  color: var(--accent);
+  font: 400 1.25em/1 var(--pixel);
+  vertical-align: -1px;
+}
+
 article .content h3 {
+  text-decoration: none;
   font-size: 1.15rem;
   line-height: 1.4;
 }
@@ -158,10 +200,16 @@ article .content h2::before,
 
 #header-post #toc {
   margin-top: 3.25rem;
+  max-height: calc(100dvh - 11rem);
+  max-width: min(20em, (100vw - 46rem) / 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 32px;
 }
 
 #header-post.is-share-open #toc {
   margin-top: 23rem;
+  max-height: max(6rem, 100dvh - 31rem);
 }
 
 #header-post #share {
@@ -344,44 +392,52 @@ article .content b {
   line-height: 1.45;
 }
 
-body.tag-modal-open {
-  overflow: hidden;
+#footer-post #toc-footer {
+  overflow-y: auto;
+  max-height: 60dvh;
+  padding-bottom: 24px;
 }
 
-.tag-modal[hidden],
-.tag-explorer-panel[hidden] {
-  display: none;
+:is(#header-post #toc, #footer-post #toc-footer, .library-track-panel) {
+  scrollbar-color: var(--highlight) var(--canvas);
+  scrollbar-width: thin;
 }
+
+@supports selector(::-webkit-scrollbar) {
+  :is(#header-post #toc, #footer-post #toc-footer, .library-track-panel) {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+  :is(#toc, #toc-footer, .library-track-panel)::-webkit-scrollbar-track {
+    background: var(--canvas);
+  }
+  :is(#toc, #toc-footer, .library-track-panel)::-webkit-scrollbar-thumb {
+    border-radius: 0;
+    background: var(--highlight);
+  }
+}
+
+body:has(.tag-modal[open]) { overflow: hidden; }
+.tag-explorer-panel[hidden] { display: none; }
 
 .tag-modal {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  margin: 0;
   overflow-y: auto;
-  background: rgba(29, 31, 33, 0.98);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 280ms cubic-bezier(0.8, 0, 0.2, 1),
-    visibility 280ms cubic-bezier(0.8, 0, 0.2, 1);
+  color: var(--ink);
+  background: var(--canvas);
 }
-
-.tag-modal.is-open {
-  opacity: 1;
-  visibility: visible;
-}
-
+.tag-modal::backdrop { background: var(--canvas); }
 .tag-modal-dialog {
   width: min(48rem, calc(100% - 2rem));
   margin: 4rem auto;
-  opacity: 0;
-  transform: translateY(10px);
-  transition: opacity 280ms cubic-bezier(0.8, 0, 0.2, 1),
-    transform 280ms cubic-bezier(0.8, 0, 0.2, 1);
-}
-
-.tag-modal.is-open .tag-modal-dialog {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 .tag-modal-dialog > header {
@@ -391,19 +447,36 @@ body.tag-modal-open {
 }
 
 .tag-modal-dialog > header h1 {
-  margin-top: 0;
+  margin: 0;
   font-size: 2.2rem;
   line-height: 1.1;
 }
 
 .tag-modal-close {
-  border: 0;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--edge);
   padding: 0;
-  background: transparent;
-  color: #c9cacc;
-  font: inherit;
-  font-size: 1.75rem;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--pixel-shadow);
   cursor: pointer;
+}
+
+/* Draw the two diagonals about the button center, independent of font metrics. */
+.tag-modal-close, .library .library-control.library-close {
+  font-size: 0;
+}
+.tag-modal-close { position: relative; }
+.tag-modal-close::before, .library-close::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  clip-path: path("M0 0H4V2H6V4H8V2H10V0H14V4H12V6H10V8H12V10H14V14H10V12H8V10H6V12H4V14H0V10H2V8H4V6H2V4H0Z");
 }
 
 .tag-modal-close:hover {
@@ -466,7 +539,7 @@ body.tag-modal-open {
 
 .tag-explorer-panel time,
 .tag-explorer-empty {
-  color: #908d8d;
+  color: var(--muted);
 }
 
 .tag-explorer-panel time {
@@ -485,6 +558,10 @@ body.tag-modal-open {
   .corner-character-bubble {
     max-width: calc(100vw - 76px);
     font-size: 14px;
+  }
+
+  #footer ul li:not(:last-child), #footer ul li:not(:last-child) a {
+    margin-right: 8px;
   }
 
   .tag-modal-dialog {

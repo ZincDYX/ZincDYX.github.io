@@ -84,65 +84,56 @@ document.addEventListener('DOMContentLoaded', () => {
     syncShareState();
   }
 
-  const modal = document.createElement('div');
+  const route = location.pathname.slice(siteRoot.pathname.length).replace(/index\.html$/, '');
+  const section = headerPost ? 'archives' : route.split('/')[0];
+  const links = document.querySelectorAll('#nav a, #nav-footer a, #footer a');
+  const tagLinks = [];
+  for (const link of links) {
+    const url = new URL(link.href);
+    if (link.getAttribute('href') === '#' || url.origin !== siteRoot.origin || !url.pathname.startsWith(siteRoot.pathname) || url.hash) continue;
+    const target = url.pathname.slice(siteRoot.pathname.length).replace(/\/$/, '');
+    if (target === section) link.setAttribute('aria-current', 'page');
+    if (target === 'tags') tagLinks.push(link);
+  }
+  if (route === 'tags/' || !tagLinks.length) return;
+
+  const modal = document.createElement('dialog');
   modal.className = 'tag-modal';
-  modal.hidden = true;
+  modal.setAttribute('aria-labelledby', 'tag-modal-title');
   modal.innerHTML = `
-    <div class="tag-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-modal-title">
+    <div class="tag-modal-dialog">
       <header>
         <h1 id="tag-modal-title">Tag</h1>
-        <button class="tag-modal-close" type="button" aria-label="Close">×</button>
+        <button class="tag-modal-close" type="button" aria-label="关闭" autofocus>×</button>
       </header>
-      <div class="tag-modal-content">Loading…</div>
+      <div class="tag-modal-content" aria-live="polite">Loading…</div>
     </div>`;
   document.body.appendChild(modal);
-
-  let closeTimer;
-  const closeButton = modal.querySelector('.tag-modal-close');
   const content = modal.querySelector('.tag-modal-content');
-  const tagContent = fetch(new URL('tag-explorer-fragment.html', siteRoot))
-    .then(response => {
-      if (!response.ok) throw new Error(`Tag explorer request failed: ${response.status}`);
-      return response.text();
-    })
-    .then(html => {
-      content.innerHTML = html;
-      content.querySelectorAll('[data-tag-explorer]').forEach(initTagExplorer);
-    })
-    .catch(() => {
-      content.textContent = 'Failed to load tags. Please refresh and try again.';
-    });
-
-  async function openModal() {
-    clearTimeout(closeTimer);
-    modal.hidden = false;
-    document.body.classList.add('tag-modal-open');
-    requestAnimationFrame(() => modal.classList.add('is-open'));
-    closeButton.focus();
-
-    await tagContent;
+  let loaded = false;
+  async function openTags(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    modal.showModal();
+    if (loaded) return;
+    loaded = true;
+    try {
+      const response = await fetch(new URL('tag-explorer-fragment.html', siteRoot));
+      if (!response.ok) throw new Error(response.statusText);
+      content.innerHTML = await response.text();
+      initTagExplorer(content);
+    } catch {
+      loaded = false;
+      const fallback = document.createElement('a');
+      fallback.href = new URL('tags/', siteRoot);
+      fallback.textContent = '打开完整标签页';
+      content.replaceChildren(fallback);
+    }
   }
 
-  function closeModal() {
-    modal.classList.remove('is-open');
-    document.body.classList.remove('tag-modal-open');
-    closeTimer = setTimeout(() => {
-      modal.hidden = true;
-    }, 280);
-  }
-
-  document.querySelectorAll('a[href*="/tags/"]').forEach(link => {
-    link.addEventListener('click', event => {
-      event.preventDefault();
-      openModal();
-    });
-  });
-
-  closeButton.addEventListener('click', closeModal);
+  tagLinks.forEach(link => link.addEventListener('click', openTags));
+  modal.querySelector('.tag-modal-close').addEventListener('click', () => modal.close());
   modal.addEventListener('click', event => {
-    if (event.target === modal) closeModal();
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !modal.hidden) closeModal();
+    if (event.target === modal) modal.close();
   });
 });

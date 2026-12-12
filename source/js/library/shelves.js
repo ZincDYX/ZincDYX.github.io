@@ -3,10 +3,9 @@ export function setUpShelves(library, onCategoryChange) {
   const deck = stage.querySelector('.library-deck');
   const cards = [...stage.querySelectorAll('[data-card]')];
   const panels = [...library.querySelectorAll('[data-category]')];
-  const slot = stage.querySelector('.library-scroll-slot');
   let active = 0;
   let open = null;
-  let returning = null;
+  let pending = null;
   let swipe = null;
   let consumedSwipe = false;
   let wheelAt = -Infinity;
@@ -16,6 +15,9 @@ export function setUpShelves(library, onCategoryChange) {
     const middle = Math.floor(cards.length / 2);
     for (const [position, card] of cards.entries()) {
       const offset = (position - active + middle + cards.length) % cards.length - middle;
+      // Wrap behind the deck instead of passing through the selected cover.
+      const wrapped = Math.abs(Number(card.dataset.position) - offset) > middle;
+      card.classList.toggle('is-wrapping', wrapped);
       card.style.setProperty('--offset', offset);
       card.style.setProperty('--distance', Math.abs(offset));
       card.dataset.position = offset;
@@ -23,61 +25,57 @@ export function setUpShelves(library, onCategoryChange) {
     }
   }
 
-  function category(index, focus = false) {
-    returning = null;
+  function display(index, focus) {
+    pending = null;
     if (open !== null) {
-      const previous = panels[open];
-      const previousScroll = slot.firstElementChild;
-      previousScroll.classList.remove('is-unrolled');
-      previous.prepend(previousScroll);
-      previous.hidden = true;
-      cards[open].removeAttribute('aria-expanded');
+      panels[open].classList.remove('is-leaving');
+      panels[open].hidden = true;
     }
     open = index;
-    stage.classList.toggle('is-open', open !== null);
-    for (const card of cards) card.inert = open !== null;
-    if (open === null) {
-      if (focus) cards[active].focus({ preventScroll: true });
-      return;
+    stage.hidden = index !== null;
+    if (index !== null) {
+      select(index);
+      panels[index].hidden = false;
     }
-    select(open);
-    const panel = panels[open];
-    const scroll = panel.querySelector('.library-scroll');
-    slot.append(scroll);
-    panel.hidden = false;
-    scroll.getBoundingClientRect();
-    scroll.classList.add('is-unrolled');
-    cards[open].setAttribute('aria-expanded', 'true');
-    if (focus) scroll.querySelector('h2').focus({ preventScroll: true });
+    if (focus) {
+      const target = index === null ? cards[active] : panels[index].querySelector('h2');
+      target.focus({ preventScroll: true });
+      if (library.getBoundingClientRect().top < 0) library.scrollIntoView({ block: 'start' });
+    }
   }
 
   async function showCategory(index) {
-    if (index === null && open !== null) {
-      if (returning) return;
-      const scroll = slot.firstElementChild;
-      returning = scroll;
-      scroll.classList.remove('is-unrolled');
-      scroll.getBoundingClientRect();
-      const animations = scroll.getAnimations({ subtree: true });
-      await Promise.allSettled(animations.map(animation => animation.finished));
-      if (returning !== scroll) return;
+    if (pending || index === open) return;
+    const request = {};
+    pending = request;
+    let moving;
+    if (index === null) {
+      moving = panels[open];
+      moving.classList.add('is-leaving');
+    } else if (index !== active) {
+      select(index);
+      moving = cards[index];
     }
-    category(index, true);
+    if (moving) {
+      await Promise.allSettled(moving.getAnimations().map(animation => animation.finished));
+      if (pending !== request) return;
+    }
+    display(index, true);
     const hash = index === null ? '' : '#' + panels[index].dataset.id;
     if (location.hash !== hash) history.pushState(null, '', location.pathname + location.search + hash);
-    if (index === null) stage.scrollIntoView({ block: 'nearest' });
   }
 
   function restoreAddress() {
     const index = panels.findIndex(panel => '#' + panel.dataset.id === location.hash);
     const selected = index < 0 ? null : index;
-    if (selected !== open) {
+    if (selected !== open || pending) {
       onCategoryChange();
-      category(selected);
+      display(selected, false);
     }
   }
 
-  stage.addEventListener('keydown', event => {
+  library.addEventListener('keydown', event => {
+    if (pending || event.target.closest('dialog')) return;
     if (open !== null) {
       if (event.key === 'Escape') showCategory(null);
       return;
@@ -89,7 +87,7 @@ export function setUpShelves(library, onCategoryChange) {
   });
 
   deck.addEventListener('pointerdown', event => {
-    if (open === null && event.isPrimary && event.button === 0) {
+    if (!pending && event.isPrimary && event.button === 0) {
       swipe = { x: event.clientX, y: event.clientY };
       consumedSwipe = false;
     }
@@ -98,30 +96,30 @@ export function setUpShelves(library, onCategoryChange) {
   window.addEventListener('pointerup', event => {
     if (!swipe) return;
     const distance = event.clientX - swipe.x;
-    if (Math.abs(distance) > 36 && Math.abs(distance) > Math.abs(event.clientY - swipe.y)) {
+    if (!pending && open === null && Math.abs(distance) > 36 && Math.abs(distance) > Math.abs(event.clientY - swipe.y)) {
       consumedSwipe = true;
       select(active + (distance < 0 ? 1 : -1));
     }
     swipe = null;
   });
   deck.addEventListener('wheel', event => {
-    if (open !== null || !event.deltaX || Math.abs(event.deltaX) < Math.abs(event.deltaY)) return;
+    if (!event.deltaX || Math.abs(event.deltaX) < Math.abs(event.deltaY)) return;
     event.preventDefault();
     const now = performance.now();
-    if (now - wheelAt < 250) return;
+    if (pending || now - wheelAt < 190) return;
     wheelAt = now;
     select(active + Math.sign(event.deltaX));
   }, { passive: false });
 
-  stage.addEventListener('click', event => {
+  library.addEventListener('click', event => {
     const button = event.target.closest('button');
-    if (!button) return;
+    if (!button || pending) return;
     if (button.matches('[data-card]')) {
       if (consumedSwipe && event.detail !== 0) {
         consumedSwipe = false;
         return;
       }
-      if (open === null) showCategory(Number(button.dataset.card));
+      showCategory(Number(button.dataset.card));
     } else if (button.matches('[data-step]')) {
       select(active + Number(button.dataset.step));
     } else if (button.matches('.library-back')) {
@@ -130,7 +128,6 @@ export function setUpShelves(library, onCategoryChange) {
   });
 
   window.addEventListener('hashchange', restoreAddress);
-  window.addEventListener('popstate', restoreAddress);
   select(active);
   restoreAddress();
 }

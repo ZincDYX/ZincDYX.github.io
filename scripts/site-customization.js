@@ -3,6 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 
+// Hexo's permalink generator formats in the host zone, while its date helper uses the site zone.
+if (hexo.config.timezone) process.env.TZ = hexo.config.timezone;
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -46,7 +49,7 @@ function renderTagExplorer(tagCollection) {
     const rows = posts.map(post => `
       <li>
         <a href="${escapeHtml(sitePath(post.path))}">
-          <time>${escapeHtml(post.date.format('YYYY / MM / DD'))}</time>
+          <time>${escapeHtml(post.date.format(hexo.config.date_format))}</time>
           <span>${escapeHtml(post.title || post.slug)}</span>
         </a>
       </li>`).join('');
@@ -134,24 +137,27 @@ hexo.extend.filter.register('markdown-it:renderer', function enableGithubAlerts(
   });
 });
 
+// Keep bookmarks to the original UTC-built article working after the timezone correction.
+hexo.extend.generator.register('legacy-post-link', function redirectArticle(locals) {
+  const post = locals.posts.findOne({ slug: 'env-config' });
+  const previous = '2026/07/10/env-config/';
+  if (!post || post.path === previous) return;
+  const target = escapeHtml(sitePath(post.path));
+  return {
+    path: previous + 'index.html',
+    data: `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${target}">` +
+      `<link rel="canonical" href="${target}"><a href="${target}">${escapeHtml(post.title)}</a>`
+  };
+});
+
 hexo.extend.generator.register('tag-explorer', function generateTagExplorer(locals) {
   const content = renderTagExplorer(locals.tags);
-  const assets = `<link rel="stylesheet" href="${sitePath('css/zinc-custom.css')}">` +
-    `<script src="${sitePath('js/zinc-custom.js')}" defer></script>`;
-
   return [
-    {
-      path: 'tag-explorer-fragment.html',
-      data: content,
-      layout: false
-    },
+    { path: 'tag-explorer-fragment.html', data: content },
     {
       path: `${hexo.config.tag_dir || 'tags'}/index.html`,
-      data: {
-        title: '标签',
-        content: assets + content,
-        layout: ['page']
-      }
+      layout: ['page'],
+      data: { title: 'Tag', content: '<h1>Tag</h1>' + content }
     }
   ];
 });

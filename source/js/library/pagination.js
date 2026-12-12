@@ -7,8 +7,8 @@ export function libraryPageSize(slots) {
     ];
   });
   return [
-    Math.floor(Math.min(...sizes.map(size => size[0]))),
-    Math.floor(Math.min(...sizes.map(size => size[1]))) - 2
+    Math.floor(Math.min(...sizes.map(size => size[0]))) - 1,
+    Math.floor(Math.min(...sizes.map(size => size[1]))) - 4
   ];
 }
 
@@ -24,12 +24,13 @@ export function paginateLibraryReview(model, templates, size, imageSizes) {
   probe.append(page);
   model.append(probe);
   const result = [templates[0].content];
+  const measuredHeight = () => Math.max(page.offsetHeight, page.scrollHeight);
 
   function flush() {
     if (!page.hasChildNodes()) return;
     const fragment = document.createDocumentFragment();
     const leaf = page.cloneNode(true);
-    leaf.tabIndex = 0;
+    leaf.classList.toggle('is-short', measuredHeight() < height * .6);
     leaf.setAttribute('aria-label', '评价正文');
     fragment.append(leaf);
     result.push(fragment);
@@ -39,7 +40,7 @@ export function paginateLibraryReview(model, templates, size, imageSizes) {
   function fitBlock(block, emptySpace) {
     const images = reviewImages(block);
     for (const image of images) image.style.maxHeight = height - 18 + 'px';
-    const overflow = page.offsetHeight - height;
+    const overflow = measuredHeight() - height;
     if (overflow <= 0) return true;
     const sizes = images.map(image => image.offsetHeight);
     const total = sizes.reduce((sum, value) => sum + value, 0);
@@ -49,13 +50,13 @@ export function paginateLibraryReview(model, templates, size, imageSizes) {
     for (const [index, image] of images.entries()) {
       image.style.maxHeight = Math.floor(sizes[index] * budget / total) + 'px';
     }
-    return page.offsetHeight <= height;
+    return measuredHeight() <= height;
   }
 
   function place(block) {
     let remainder = block;
     while (remainder) {
-      const before = page.offsetHeight;
+      const before = measuredHeight();
       page.append(remainder);
       if (fitBlock(remainder, height - before)) return;
       const enoughRoom = height - before >= Math.min(66, height * .23);
@@ -71,8 +72,8 @@ export function paginateLibraryReview(model, templates, size, imageSizes) {
         flush();
         continue;
       }
-      // Keep a single indivisible embed within the printable leaf.
-      remainder.style.zoom = Math.min(1, height / page.offsetHeight);
+      // Text has already been split. Fit a single indivisible embed on its own leaf.
+      remainder.style.zoom = Math.min(1, height / page.scrollHeight, width / page.scrollWidth);
       flush();
       return;
     }
@@ -154,7 +155,7 @@ function splitLibraryBlock(block, page, height) {
     const middle = Math.floor((low + high) / 2);
     const prefix = copySide(points[middle], true);
     block.replaceWith(prefix);
-    const fits = page.offsetHeight <= height;
+    const fits = page.scrollHeight <= height && page.offsetHeight <= height;
     prefix.replaceWith(block);
     if (fits) {
       best = middle;
